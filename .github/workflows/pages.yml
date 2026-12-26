@@ -1,0 +1,32 @@
+name: Publish to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # On the web three.js sits beside the page, and there is no Game Vibes list to go back to.
+      - run: |
+          mkdir site
+          cp index.html icon.svg icon-180.png web/* site/
+          sed -i 's#\.\./three\.min\.js"#three.min.js"#; s#to go back to Game Vibes</p>#to leave the game</p>#; s#</title>#</title>\n<link rel="icon" href="icon.svg">#' site/index.html
+          grep -q 'src="three.min.js"' site/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -4,6 +4,8 @@ Clear the way for a fragile balloon, from the ground to a black hole.
 
 The balloon rises in a straight line and one touch pops it. Knock things out of its path with a force sphere, and mind where they go next: gravity and air fade as you climb. You have three balloons, and each new zone is a checkpoint.
 
+**[Play it in your browser](https://okbutton.github.io/omarchy-loft-game/)**, on a computer or a phone.
+
 ## Install
 
 Loft is a [Game Vibes](https://omarchy.org) game for Omarchy:
@@ -12,7 +14,7 @@ Loft is a [Game Vibes](https://omarchy.org) game for Omarchy:
 omarchy games vibes install https://github.com/okbutton/omarchy-loft-game.git
 ```
 
-It loads three.js from `../three.min.js`, which Game Vibes provides. To run it elsewhere, put a three.js 0.180 global build at that path.
+It loads three.js from `../three.min.js`, which Game Vibes provides. The browser version is published from `main` by GitHub Actions, with the copy of three.js in `web/`.
 
 ## Controls
 
