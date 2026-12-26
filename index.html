@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Loft">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Loft</title>
+<meta name="description" content="Clear the way for a fragile balloon, from the ground to a black hole">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+  #lives { position: fixed; left: 22px; top: 66px; display: flex; gap: 9px; pointer-events: none; }
+  #lives b { width: 17px; height: 21px; border-radius: 50% 50% 50% 50% / 44% 44% 56% 56%; background: var(--red); transition: opacity 0.3s, transform 0.3s; }
+  #lives b.gone { opacity: 0.22; transform: scale(0.7); background: var(--foreground); }
+  body.playing canvas { cursor: none; }
+  #hud { font-variant-numeric: tabular-nums; }
+  #hud .dim { color: color-mix(in srgb, var(--foreground) 85%, transparent); }
+  #score { font-size: 30px; font-weight: 600; }
+  #zone { position: fixed; inset: 15% 0 auto 0; text-align: center; pointer-events: none; opacity: 0; }
+  #zone.show { animation: zone 3.6s ease both; }
+  #zone-name { font-size: 30px; letter-spacing: 8px; }
+  #zone-hint { margin-top: 8px; font-size: 17px; opacity: 0.8; }
+  @keyframes zone { 0% { opacity: 0; transform: translateY(-10px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(10px); } }
+  #rail { position: fixed; right: 24px; top: 70px; bottom: 40px; width: 4px; border-radius: 2px; background: color-mix(in srgb, var(--foreground) 22%, transparent); pointer-events: none; }
+  #rail-fill { position: absolute; inset: 0; border-radius: 2px; background: var(--red); transform: scaleY(0); transform-origin: bottom; }
+  #rail i { position: absolute; left: -3px; width: 10px; height: 2px; background: color-mix(in srgb, var(--foreground) 55%, transparent); }
+  #rail-best { position: absolute; left: -5px; width: 14px; height: 3px; margin-bottom: -1px; border-radius: 2px; background: var(--accent); }
+
+  /* Phones and tablets only: body.touch is set when the main pointer is a finger. */
+  .touch-only, #buttons { display: none; }
+  body.touch { position: fixed; inset: 0; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  body.touch canvas { touch-action: none; }
+  body.touch .touch-only { display: inline; }
+  body.touch .mouse-only { display: none; }
+  body.touch #hud { inset: calc(env(safe-area-inset-top) + 12px) auto auto calc(env(safe-area-inset-left) + 18px); flex-direction: column; font-size: 13px; }
+  body.touch #score { font-size: 22px; }
+  body.touch #lives { left: calc(env(safe-area-inset-left) + 18px); top: calc(env(safe-area-inset-top) + 66px); }
+  body.touch #rail { right: calc(env(safe-area-inset-right) + 16px); top: calc(env(safe-area-inset-top) + 74px); bottom: calc(env(safe-area-inset-bottom) + 24px); }
+  body.touch #zone-name { font-size: 22px; letter-spacing: 4px; }
+  body.touch #zone-hint { font-size: 14px; padding: 0 40px; }
+  body.touch #zone { top: max(15%, calc(env(safe-area-inset-top) + 100px)); }
+  body.touch .screen > div { padding: 22px 20px; max-width: min(calc(100vw - 80px), 520px); }
+  body.touch .screen h1 { font-size: 32px; letter-spacing: 2px; margin-bottom: 10px; }
+  body.touch .screen p { font-size: 15px; line-height: 1.4; }
+  body.touch #buttons { display: flex; gap: 8px; position: fixed; z-index: 2; top: calc(env(safe-area-inset-top) + 10px); right: calc(env(safe-area-inset-right) + 10px); }
+  #buttons button { width: 48px; height: 48px; padding: 12px; border: 0; border-radius: 14px; color: var(--foreground); background: color-mix(in srgb, var(--background) 55%, transparent); touch-action: none; }
+  #buttons svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  #buttons .off .wave, #buttons button:not(.off) .cross { display: none; }
+  body:not(.playing) #pause-button { display: none; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="hud"><span id="score">0</span><span class="dim">BEST <span id="best">—</span></span></div>
+
+<div id="lives"><b></b><b></b><b></b></div>
+<div id="buttons">
+  <button id="mute-button" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M17 9q2 3 0 6"/><path class="cross" d="M17 10l4 4M21 10l-4 4"/></svg></button>
+  <button id="pause-button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<div id="rail"><div id="rail-fill"></div><div id="rail-best"></div></div>
+<div id="zone"><div id="zone-name"></div><div id="zone-hint"></div></div>
+
+<div id="title" class="screen show"><div>
+  <h1>LOFT</h1>
+  <p>The balloon rises in a straight line, and one touch pops it.</p>
+  <p>Knock things out of its way. Mind where they go next.</p>
+  <p>You have 3 balloons. Each new zone is a checkpoint.</p>
+  <p class="touch-only"><span class="key">Drag</span> anywhere to push · <span class="key">Tap</span> to start</p>
+  <p class="mouse-only">Move the <span class="key">mouse</span> to push · <span class="key">Click</span> or <span class="key">Space</span> to start</p>
+  <p class="dim mouse-only">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p class="touch-only"><span class="key">Tap</span> to resume</p>
+  <p class="mouse-only">Press <span class="key">Esc</span> to resume</p>
+  <p class="leave mouse-only">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p class="touch-only"><span class="key">Tap</span> to play again</p>
+  <p class="mouse-only"><span class="key">Click</span> or <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">Mouse</td><td>Move the force sphere</td></tr>
+    <tr><td class="key">Arrows / WASD</td><td>Move it from the keyboard</td></tr>
+    <tr><td class="key">Space / click</td><td>Start, play again</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'loft';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const GOAL = 1400;                        // how far the climb is, in world units
+const formatScore = value => formatHeight(value);   // score is distance climbed, shown as a real height
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Escape' || event.key.toLowerCase() === 'q') history.back();
+  });
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.OrthographicCamera(-16, 16, 10, -10, 0.1, 200);   // flat, sized in resized()
+camera.position.z = 50;
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'a'], right: ['ArrowRight', 'd'], up: ['ArrowUp', 'w'], down: ['ArrowDown', 's'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'p'], leave: ['q'], mute: ['m'], help: ['/', '?'],
+};
+const keyBinding = event => {
+  const key = event.key.toLowerCase();
+  return /^[a-z/?]$/.test(key) ? key : event.code;
+};
+const _held = new Map(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
+const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
+addEventListener('keydown', event => {
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
+  if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
+  _held.set(event.code, key);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  if (TOUCH) return unlockPhoneSound();
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — Loft. The balloon stays put on screen and the world comes down past it at `climb`.
+// Everything is flat and drawn by one shader in one instanced draw call, and nothing is allocated
+// while playing. Bodies are real 2D rigid bodies (circles and boxes) with mass and spin, simulated at
+// the fixed step and drawn interpolated, so motion is even at any refresh rate.
+// =============================================================================
+let BALLOON_Y = -4.5;                       // lower on an upright phone, set in resized()
+const TOTAL = GOAL, BALLOON_R = 0.95, SPHERE_R = 0.72, MAX_SPEED = 22;
+const SLAB = 0, CRATE = 1, BALL = 2, PANEL = 3, ROCK = 4, BALLOON = 5, SPHERE = 6, SOFT = 7, BEAM = 8, CRYSTAL = 9, PLANET = 10, RING = 11, HOLE = 12, SKY = 13;
+const CALLED = { [CRATE]: 'a crate', [BALL]: 'a ball', [PANEL]: 'a solar panel', [ROCK]: 'a rock', [BEAM]: 'a beam', [CRYSTAL]: 'a crystal', [SLAB]: 'a plank' };
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+
+let halfW = 16, halfH = 10;
+let climb = 0, d = 0, prevD = 0, clock = 0, nextAt = 0, lastPattern = -1, zone = -1, finale = 0, popped = false, flash = 0;
+let lives = 3, peak = 0, checkpoint = 0, waiting = 0;
+const bodies = [], spare = [];
+const ball = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, w: 0, a: 0, r: SPHERE_R, im: 0, ii: 0, hw: SPHERE_R, hh: SPHERE_R, circle: true, pinned: false, awake: true, tx: 0, ty: 0, glow: 0 };
+let pointerX = 0, pointerY = 0;
+
+// ---- phones ----------------------------------------------------------------------------------------
+// With a finger as the main pointer the sphere floats just above the fingertip, where it can be seen. A new
+// touch sets it down there rather than sweeping it across the sky and hitting everything on the way.
+const TOUCH = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0, FINGER_GAP = 72;
+let landed = false, shownAt = 0;
+const aimY = () => pointer.y * halfH + (TOUCH ? FINGER_GAP * 2 * halfH / innerHeight : 0);
+// iPhones allow sound only from the end of a touch, and keep web audio silent in silent mode unless the page
+// says it is playing media: through audioSession where there is one, else by looping a silent clip.
+let silence = null;
+function unlockPhoneSound() {
+  if (!['pointerup', 'touchend', 'click', 'keydown'].includes(window.event?.type)) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  try {
+    if (!_audio || _audio.state === 'closed') _audio = new AudioContext();
+    if (_audio.state !== 'running') {
+      _audio.resume();
+      const blip = _audio.createBufferSource();
+      blip.buffer = _audio.createBuffer(1, 1, 22050);
+      blip.connect(_audio.destination);
+      blip.start();
+    }
+  } catch {}
+  if (navigator.audioSession) return;
+  if (!silence) {
+    const bytes = new Uint8Array(44 + 8000).fill(128), view = new DataView(bytes.buffer);   // a second of 8-bit silence
+    const text = (at, word) => { for (let i = 0; i < 4; i++) bytes[at + i] = word.charCodeAt(i); };
+    text(0, 'RIFF'); view.setUint32(4, 8036, true); text(8, 'WAVE'); text(12, 'fmt '); view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 8000, true); view.setUint32(28, 8000, true);
+    view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, 'data'); view.setUint32(40, 8000, true);
+    silence = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+    silence.loop = true;
+  }
+  if (silence.paused) silence.play().catch(() => {});
+}
+function setUpTouch() {
+  if (!TOUCH) return;
+  document.body.classList.add('touch');
+  const canvas = renderer.domElement;
+  for (const type of ['pointerdown', 'pointermove']) addEventListener(type, event => {
+    if (event.target !== canvas) return;
+    if (!event.isPrimary) return event.stopImmediatePropagation();   // only the first finger steers
+    if (type === 'pointermove') return;
+    pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1);
+    if (state === 'playing') landed = true;
+    else if (state === 'paused') _pressed.add('Escape');
+    else if (performance.now() - shownAt < 700) event.stopImmediatePropagation();   // a tap meant for the round must not skip its end
+  }, true);
+  for (const type of ['pointerup', 'touchend', 'click']) addEventListener(type, _unlockSound);   // what Safari accepts for starting sound
+  addEventListener('touchmove', event => event.preventDefault(), { passive: false });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { silence?.pause(); if (state === 'playing') show('paused'); } });
+  $('pause-button').addEventListener('click', () => { if (state === 'playing') _pressed.add('Escape'); });
+  $('mute-button').addEventListener('click', () => _pressed.add('m'));
+}
+
+// Looks only, so effects never disturb the seeded round.
+let _fx = 7;
+const fx = () => (_fx = (_fx * 16807) % 2147483647) / 2147483647;
+
+// ---- drawing: instances written into flat arrays, back to front ------------------------------------
+const MAX = 1100;
+const aT = new Float32Array(MAX * 4), aS = new Float32Array(MAX * 4), aC = new Float32Array(MAX * 4);
+let count = 0, instances, uniforms;
+function put(kind, x, y, hw, hh, corner, angle, color, alpha = 1, glow = 0) {
+  if (count >= MAX) return;
+  const i = count++ * 4;
+  aT[i] = x; aT[i + 1] = y; aT[i + 2] = angle; aT[i + 3] = glow;
+  aS[i] = hw; aS[i + 1] = hh; aS[i + 2] = corner; aS[i + 3] = kind;
+  aC[i] = color.r; aC[i + 1] = color.g; aC[i + 2] = color.b; aC[i + 3] = alpha;
+}
+
+const DARK = PALETTE.mode === 'dark';
+const hue = (name, toward = 'background', amount = 0) => new THREE.Color(PALETTE[name]).lerp(new THREE.Color(PALETTE[toward] ?? toward), amount);
+const deep = amount => DARK ? hue('background', '#000000', amount) : hue('background', 'muted', amount * 0.35);
+const sky = (name, amount) => hue('background', name, amount * (DARK ? 1 : 0.8));
+const BRIGHT = DARK ? '#ffffff' : '#000000';
+
+// Where each zone starts (share of the climb), its real height in metres, what it feels like, and its sky.
+const ZONES = [
+  { at: 0, m: 0, name: 'OPEN AIR', hint: 'What you touch starts to fall', bottom: sky('blue', 0.5), top: sky('blue', 0.25), colors: ['yellow', 'orange', 'green'] },
+  { at: 0.11, m: 2e3, name: 'THE CLOUDS', hint: 'Thinner air, longer glides', bottom: sky('orange', 0.32), top: sky('blue', 0.3), colors: ['foreground', 'yellow', 'cyan'] },
+  { at: 0.23, m: 2e4, name: 'STRATOSPHERE', hint: 'Gravity is letting go', bottom: sky('cyan', 0.28), top: sky('blue', 0.08), colors: ['foreground', 'orange', 'green'] },
+  { at: 0.35, m: 4e5, name: 'LOW ORBIT', hint: 'No air: whatever you push keeps going', bottom: sky('blue', 0.18), top: deep(0.35), colors: ['cyan', 'foreground', 'yellow'] },
+  { at: 0.48, m: 3.84e8, name: 'PAST THE MOON', hint: 'Heavy rocks shrug off light ones', bottom: deep(0.2), top: deep(0.5), colors: ['foreground', 'muted', 'cyan'] },
+  { at: 0.61, m: 4e11, name: 'ASTEROID BELT', hint: 'They are already moving', bottom: sky('orange', 0.14), top: deep(0.45), colors: ['orange', 'yellow', 'foreground'] },
+  { at: 0.74, m: 4e16, name: 'BETWEEN STARS', hint: 'Nothing here slows down', bottom: sky('magenta', 0.3), top: sky('blue', 0.1), colors: ['cyan', 'green', 'foreground'] },
+  { at: 0.87, m: 9.5e18, name: 'GALACTIC CORE', hint: 'Everything leans toward your path', bottom: sky('yellow', 0.2), top: sky('magenta', 0.14), colors: ['yellow', 'cyan', 'magenta'] },
+  { at: 1, m: 2.46e20, name: 'EVENT HORIZON', hint: '', bottom: deep(0.8), top: deep(0.9), colors: ['foreground'] },
+];
+for (const z of ZONES) z.paint = z.colors.map(name => name === 'muted' ? hue('muted', 'foreground', 0.45) : hue(name, 'background', DARK ? 0.12 : 0));
+const INK = { red: hue('red'), accent: hue('accent'), white: hue('foreground', BRIGHT, 0.5), star: hue('foreground', BRIGHT, 0.3), cloud: DARK ? hue('foreground', 'background', 0.25) : new THREE.Color('#ffffff'), green: hue('green', 'background', 0.35), land: hue('green', 'background', 0.55), string: hue('foreground'), moon: hue('foreground', 'background', 0.35), planet: hue('orange', 'background', 0.35), gas: hue('magenta', 'background', 0.2), fire: hue('orange', 'yellow', 0.4) };
+
+function zoneAt(p) {
+  let i = 0;
+  while (i < ZONES.length - 2 && p >= ZONES[i + 1].at) i++;
+  return i;
+}
+function formatHeight(distance) {
+  const p = clamp(distance / GOAL, 0, 1), i = zoneAt(p), a = ZONES[i], b = ZONES[i + 1], f = (p - a.at) / (b.at - a.at);
+  const m = i === 0 ? b.m * Math.pow(f, 1.4) : a.m * Math.pow(b.m / a.m, f);
+  const show = v => v >= 100 ? Number(v.toPrecision(3)).toLocaleString('en') : v.toFixed(1);
+  if (m < 1e3) return `${Math.floor(m)} m`;
+  if (m < 1e9) return `${show(m / 1e3)} km`;
+  if (m < 3e10) return `${show(m / 1e9)} million km`;
+  if (m < 9.46e14) return `${show(m / 1.496e11)} AU`;
+  return `${show(m / 9.46e15)} light-years`;
+}
+
+const VERTEX = `
+attribute vec4 aT, aS, aC;
+varying vec2 vP, vW; varying vec4 vS, vC; varying float vG;
+void main() {
+  float pad = aT.w + 0.06;
+  vP = position.xy * (aS.xy + pad);
+  float c = cos(aT.z), s = sin(aT.z);
+  vW = vec2(c * vP.x - s * vP.y, s * vP.x + c * vP.y);
+  vS = aS; vC = aC; vG = aT.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(aT.xy + vW, 0.0, 1.0);
+}`;
+const FRAGMENT = `
+uniform float uPx, uTime, uDark; uniform vec3 uTop, uBottom, uHole, uHot;
+varying vec2 vP, vW; varying vec4 vS, vC; varying float vG;
+bool is(float k) { return abs(vS.w - k) < 0.5; }
+float cover(float dist) { return clamp(0.5 - dist / uPx, 0.0, 1.0); }
+float crater(vec2 p, vec2 c, float r) { return cover(length(p - c) - r); }
+void main() {
+  vec3 col = vC.rgb; float a = vC.a; vec2 h = vS.xy;
+  if (is(13.0)) {
+    float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    col = mix(uBottom, uTop, smoothstep(-1.0, 1.0, vP.y / h.y)) + grain / 400.0;
+  } else if (is(7.0)) {
+    float r = clamp(1.0 - length(vP / h), 0.0, 1.0);
+    a *= r * r * (3.0 - 2.0 * r);
+  } else if (is(12.0)) {
+    vec2 p = vP / h.x; float r = length(p), rh = 0.2;
+    vec2 q = vec2(p.x, p.y * 5.0 + p.x * 0.5); float rd = length(q), ang = atan(q.y, q.x);
+    float swirl = 0.72 + 0.28 * sin(ang * 3.0 + rd * 26.0 - uTime * 2.2);
+    float disk = smoothstep(0.23, 0.32, rd) * smoothstep(0.95, 0.35, rd) * swirl;
+    float halo = smoothstep(rh, rh * 1.12, r) * smoothstep(rh * 2.1, rh * 1.1, r);
+    float inside = cover((r - rh) * h.x);
+    float front = step(q.y, 0.0);
+    float light = max(halo * 0.9, disk * mix(1.0 - inside, 1.0, front));
+    float glow = pow(clamp(1.0 - r, 0.0, 1.0), 3.0) * 0.45;
+    col = mix(uHole, mix(col, uHot, clamp(light * 1.1 - 0.35, 0.0, 1.0)), clamp(light + glow * (1.0 - inside), 0.0, 1.0) / max(max(light + glow * (1.0 - inside), inside), 0.001));
+    a *= clamp(max(light + glow, inside), 0.0, 1.0);
+  } else if (is(11.0)) {
+    float w = max(uPx * 1.5, vS.z);
+    a *= cover(abs(length(vP) - h.x + w) - w);
+  } else if (is(6.0)) {
+    float r = length(vP), R = h.x, n = clamp(r / R, 0.0, 1.0);
+    float body = cover(r - R), rim = cover(abs(r - R + 0.05) - 0.05);
+    float shine = cover(length(vP - vec2(-0.34, 0.36) * R) - 0.13 * R);
+    float outer = r > R ? pow(clamp(1.0 - (r - R) / vG, 0.0, 1.0), 2.0) * 0.4 : 0.0;
+    a *= max(max(body * (0.22 + 0.45 * n * n * n), outer), max(rim, shine * 0.85));
+    col = mix(col, uDark > 0.5 ? vec3(1.0) : col, rim * 0.35 + shine * 0.6);
+  } else if (is(5.0)) {
+    vec2 p = vP; float taper = p.y < 0.0 ? 1.0 + 0.22 * p.y / h.y : 1.0;
+    float dist = (length(vec2(p.x / (h.x * taper), p.y / h.y)) - 1.0) * h.x;
+    float knot = max(abs(p.x) - (-(p.y + h.y) * 0.8 + 0.05), max(-(p.y + h.y + 0.2), p.y + h.y - 0.02));
+    float body = cover(dist), all = max(body, cover(knot));
+    float shine = cover((length((p - vec2(-0.36 * h.x, 0.4 * h.y)) / vec2(0.55, 1.0) * mat2(0.9, -0.43, 0.43, 0.9)) - 0.24) * 0.6);
+    col = mix(col * 0.74, col, smoothstep(-1.0, 0.35, p.y / h.y - p.x / h.x * 0.5));
+    col = mix(col, vec3(1.0), shine * 0.6 * body);
+    float outer = pow(clamp(1.0 - max(dist, 0.0) / max(vG, 0.001), 0.0, 1.0), 2.0) * 0.3;
+    a *= max(all, outer);
+  } else {
+    vec2 q = abs(vP) - h + vS.z;
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vS.z;
+    float size = max(h.x, h.y), hi = 0.0, lo = 0.0;
+    if (is(1.0)) {
+      float edge = 0.16 * size;
+      hi = cover(-dist - edge) * 0.0; lo = cover(dist + edge) * (1.0 - cover(abs(vP.x - vP.y) * 0.7071 - edge * 0.55)) * 0.28;
+    } else if (is(2.0)) {
+      hi = cover(abs(vP.x) - 0.24 * size) * 0.4;
+    } else if (is(3.0)) {
+      vec2 g = abs(fract(vP / 0.5 + 0.5) - 0.5) * 0.5;
+      lo = cover(dist + 0.09) * 0.34; hi = cover(min(g.x, g.y) - 0.02) * cover(dist + 0.09) * 0.3;
+    } else if (is(4.0)) {
+      vec2 p = vP / size; float s = uPx / size;
+      lo = max(max(smoothstep(s, -s, length(p - vec2(0.3, 0.32)) - 0.24), smoothstep(s, -s, length(p - vec2(-0.42, 0.05)) - 0.17)), max(smoothstep(s, -s, length(p - vec2(0.12, -0.5)) - 0.2), smoothstep(s, -s, length(p - vec2(-0.2, 0.62)) - 0.1))) * 0.24;
+    } else if (is(8.0)) {
+      float e = h.x - abs(vP.x);
+      lo = cover(0.42 - e) * 0.0 + cover(length(vec2(e - 0.24, vP.y)) - 0.09) * 0.5; hi = cover(e - 0.46) * 0.35;
+    } else if (is(9.0)) {
+      hi = cover(-(vP.x + vP.y)) * 0.22; lo = cover(vP.x - vP.y + 0.0) * 0.18;
+    } else if (is(10.0)) {
+      float y = vP.y / size; hi = smoothstep(0.3, 0.9, sin(y * 13.0)) * 0.2; lo = smoothstep(0.3, 0.9, sin(y * 9.0 + 2.0)) * 0.2;
+    }
+    float shade = clamp((vW.y - vW.x * 0.35) / size, -1.0, 1.0);
+    col = mix(col, vec3(1.0), hi + max(shade, 0.0) * 0.14);
+    col *= 1.0 - lo - max(-shade, 0.0) * 0.16;
+    a *= cover(dist);
+  }
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}`;
+
+// ---- scenery ---------------------------------------------------------------------------------------
+const stars = [], clouds = [], sparks = [], rings = [];
+let sparkNext = 0, ringNext = 0;
+const LANDMARKS = [
+  { from: 0.42, x: -10, r: 5, kind: ROCK, ink: 'moon', alpha: 0.5 },
+  { from: 0.58, x: 11, r: 3.4, kind: PLANET, ink: 'planet', alpha: 0.55, ring: true },
+  { from: 0.7, x: -9, r: 9, kind: SOFT, ink: 'gas', alpha: 0.45 },
+  { from: 0.76, x: 10, r: 11, kind: SOFT, ink: 'gas', alpha: 0.4 },
+  { from: 0.84, x: -12, r: 2.6, kind: PLANET, ink: 'gas', alpha: 0.55 },
+];
+
+function build() {
+  setUpTouch();
+  sun.castShadow = false;
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [name, array] of [['aT', aT], ['aS', aS], ['aC', aC]]) g.setAttribute(name, new THREE.InstancedBufferAttribute(array, 4).setUsage(THREE.DynamicDrawUsage));
+  uniforms = { uPx: { value: 0.02 }, uTime: { value: 0 }, uDark: { value: DARK ? 1 : 0 }, uTop: { value: new THREE.Color() }, uBottom: { value: new THREE.Color() }, uHole: { value: hue(DARK ? 'background' : 'foreground', '#000000', 0.85) }, uHot: { value: hue('yellow', '#ffffff', DARK ? 0.6 : 0.2) } };
+  instances = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms, transparent: true, depthTest: false, depthWrite: false }));
+  instances.frustumCulled = false;
+  scene.add(instances);
+
+  for (let i = 0; i < 130; i++) stars.push({ x: fx() * 2 - 1, y: fx(), z: 0.04 + fx() * 0.16, r: 0.03 + fx() * fx() * 0.08, t: fx() * 6 });
+  for (let i = 0; i < 9; i++) clouds.push({ x: (i % 2 ? 1 : -1) * (0.3 + fx() * 0.7), y: (i + fx() * 0.6) / 9, z: 0.35 + fx() * 0.3, r: 1.6 + fx() * 1.6 });
+  for (let i = 0; i < 260; i++) sparks.push({ life: 0, x: 0, y: 0, vx: 0, vy: 0, r: 0, max: 1, color: INK.white });
+  for (let i = 0; i < 10; i++) rings.push({ life: 0, x: 0, y: 0, r: 0, color: INK.white });
+  for (let i = 0; i < 170; i++) spare.push({});
+  for (const z of ZONES.slice(1, -1)) $('rail').insertAdjacentHTML('beforeend', `<i style="bottom:${z.at * 100}%"></i>`);
+}
+
+function resized() {
+  const aspect = innerWidth / innerHeight;
+  halfH = Math.max(10, 7 / aspect);
+  halfW = halfH * aspect;
+  BALLOON_Y = TOUCH && aspect < 1 ? -halfH * 0.58 : -4.5;
+  Object.assign(camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+  camera.updateProjectionMatrix();
+  uniforms.uPx.value = 2 * halfH / (innerHeight * renderer.getPixelRatio());
+}
+
+function burst(x, y, n, speed, color, size = 0.12) {
+  for (let i = 0; i < n; i++) {
+    const s = sparks[sparkNext = (sparkNext + 1) % sparks.length], angle = fx() * Math.PI * 2, v = speed * (0.3 + fx() * 0.7);
+    s.x = x; s.y = y; s.vx = Math.cos(angle) * v; s.vy = Math.sin(angle) * v; s.r = size * (0.5 + fx()); s.life = s.max = 0.35 + fx() * 0.45; s.color = color;
+  }
+}
+function ripple(x, y, color) {
+  const r = rings[ringNext = (ringNext + 1) % rings.length];
+  r.x = x; r.y = y; r.life = 1; r.color = color;
+}
+
+// ---- bodies ----------------------------------------------------------------------------------------
+// hh 0 makes a circle of radius hw. A body hangs still until something touches it.
+function add(kind, x, y, hw, hh = 0, { vx = 0, vy = 0, w = 0, a = 0, density = 1, pinned = false, awake = false, tint = Math.floor(random() * 3) } = {}) {
+  const b = spare.pop();
+  if (!b) return null;
+  const circle = hh === 0;
+  if (circle) hh = hw;
+  const mass = density * (circle ? Math.PI * hw * hw : 4 * hw * hh), inertia = mass * (circle ? hw * hw / 2 : (hw * hw + hh * hh) / 3);
+  b.kind = kind; b.circle = circle; b.x = b.px = x; b.y = b.py = y; b.a = b.pa = a; b.hw = hw; b.hh = hh;
+  b.r = circle ? hw : Math.hypot(hw, hh);
+  b.vx = vx; b.vy = vy; b.w = b.spin = w;
+  b.im = pinned ? 0 : 1 / mass; b.ii = 1 / inertia; b.pinned = pinned; b.awake = awake; b.hit = 0;
+  const paint = ZONES[zoneAt(clamp(d / TOTAL, 0, 0.999))].paint;
+  b.color = paint[tint % paint.length];
+  bodies.push(b);
+  return b;
+}
+function drop(i) {
+  spare.push(bodies[i]);
+  bodies[i] = bodies[bodies.length - 1];
+  bodies.pop();
+}
+
+// Contact found by collide(): normal from A to B, and one or two points with their depths.
+let nx = 0, ny = 0, points = 0;
+const cx = [0, 0], cy = [0, 0], cd = [0, 0];
+
+function circleCircle(A, B) {
+  const dx = B.x - A.x, dy = B.y - A.y, r = A.r + B.r, dist2 = dx * dx + dy * dy;
+  if (dist2 >= r * r) return false;
+  const dist = Math.sqrt(dist2) || 0.0001;
+  nx = dx / dist; ny = dy / dist; points = 1;
+  cx[0] = A.x + nx * A.r; cy[0] = A.y + ny * A.r; cd[0] = r - dist;
+  return true;
+}
+function boxCircle(A, B) {
+  const c = Math.cos(A.a), s = Math.sin(A.a), dx = B.x - A.x, dy = B.y - A.y;
+  const lx = c * dx + s * dy, ly = -s * dx + c * dy;
+  let qx = clamp(lx, -A.hw, A.hw), qy = clamp(ly, -A.hh, A.hh), ex = lx - qx, ey = ly - qy, dist = Math.hypot(ex, ey), depth;
+  if (dist >= B.r) return false;
+  if (dist > 1e-6) { ex /= dist; ey /= dist; depth = B.r - dist; }
+  else {                                                   // the centre is inside: leave by the nearest face
+    const gx = A.hw - Math.abs(lx), gy = A.hh - Math.abs(ly);
+    if (gx < gy) { ex = Math.sign(lx) || 1; ey = 0; depth = B.r + gx; } else { ex = 0; ey = Math.sign(ly) || 1; depth = B.r + gy; }
+  }
+  nx = c * ex - s * ey; ny = s * ex + c * ey; points = 1;
+  cx[0] = A.x + c * qx - s * qy; cy[0] = A.y + s * qx + c * qy; cd[0] = depth;
+  return true;
+}
+function boxBox(A, B) {
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const ac = Math.cos(A.a), as = Math.sin(A.a), bc = Math.cos(B.a), bs = Math.sin(B.a);
+  const c = Math.abs(ac * bc + as * bs), s = Math.abs(as * bc - ac * bs);
+  const d0 = dx * ac + dy * as, d1 = -dx * as + dy * ac, d2 = dx * bc + dy * bs, d3 = -dx * bs + dy * bc;
+  const s0 = Math.abs(d0) - A.hw - B.hw * c - B.hh * s, s1 = Math.abs(d1) - A.hh - B.hw * s - B.hh * c;
+  const s2 = Math.abs(d2) - B.hw - A.hw * c - A.hh * s, s3 = Math.abs(d3) - B.hh - A.hw * s - A.hh * c;
+  if (s0 >= 0 || s1 >= 0 || s2 >= 0 || s3 >= 0) return false;
+  // The face pushed through least is the reference; the other box's facing edge is clipped to it.
+  let R = A, I = B, gx = ac, gy = as, half = A.hw, side = A.hh, least = s0, way = d0;
+  if (s1 > least + 0.005) { least = s1; gx = -as; gy = ac; half = A.hh; side = A.hw; way = d1; }
+  if (s2 > least + 0.005) { least = s2; R = B; I = A; gx = bc; gy = bs; half = B.hw; side = B.hh; way = -d2; }
+  if (s3 > least + 0.005) { least = s3; R = B; I = A; gx = -bs; gy = bc; half = B.hh; side = B.hw; way = -d3; }
+  if (way < 0) { gx = -gx; gy = -gy; }
+  const ic = Math.cos(I.a), is = Math.sin(I.a), u = gx * ic + gy * is, v = -gx * is + gy * ic;
+  let ux, uy, vx, vy, eh, el;                              // edge normal and direction of the incident face
+  if (Math.abs(u) > Math.abs(v)) { const k = u > 0 ? -1 : 1; ux = k * ic; uy = k * is; vx = -is; vy = ic; eh = I.hw; el = I.hh; }
+  else { const k = v > 0 ? -1 : 1; ux = -k * is; uy = k * ic; vx = ic; vy = is; eh = I.hh; el = I.hw; }
+  const mx = I.x + ux * eh - R.x, my = I.y + uy * eh - R.y, tx = -gy, ty = gx;
+  const mid = mx * tx + my * ty, run = vx * tx + vy * ty;
+  let lo = -el, hi = el;
+  if (Math.abs(run) > 1e-5) {
+    const p = (-side - mid) / run, q = (side - mid) / run;
+    lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q));
+  }
+  points = 0;
+  for (let k = 0; k < 2; k++) {
+    const e = k ? hi : lo, x = mx + vx * e, y = my + vy * e, depth = half - (x * gx + y * gy);
+    if (depth > 0) { cx[points] = R.x + x; cy[points] = R.y + y; cd[points++] = depth; }
+  }
+  if (!points) return false;
+  const flip = R === A ? 1 : -1;
+  nx = gx * flip; ny = gy * flip;
+  return true;
+}
+function collide(A, B) {
+  const dx = B.x - A.x, dy = B.y - A.y, r = A.r + B.r;
+  if (dx * dx + dy * dy >= r * r) return false;
+  if (A.circle && B.circle) return circleCircle(A, B);
+  if (!A.circle && !B.circle) return boxBox(A, B);
+  if (B.circle) return boxCircle(A, B);
+  if (!boxCircle(B, A)) return false;
+  nx = -nx; ny = -ny;
+  return true;
+}
+
+// Push the pair apart with equal and opposite impulses; returns how hard they met.
+function resolve(A, B, bounce, grip) {
+  let hardest = 0;
+  for (let k = 0; k < points; k++) {
+    const ax = cx[k] - A.x, ay = cy[k] - A.y, bx = cx[k] - B.x, by = cy[k] - B.y;
+    let rx = B.vx - B.w * by - A.vx + A.w * ay, ry = B.vy + B.w * bx - A.vy - A.w * ax;
+    const vn = rx * nx + ry * ny, an = ax * ny - ay * nx, bn = bx * ny - by * nx;
+    const mass = A.im + B.im + an * an * A.ii + bn * bn * B.ii;
+    if (mass <= 0) continue;
+    if (vn < 0) {
+      const j = -(1 + (vn < -0.6 ? bounce : 0)) * vn / mass;
+      push(A, B, ax, ay, bx, by, nx * j, ny * j);
+      hardest = Math.max(hardest, -vn);
+      rx = B.vx - B.w * by - A.vx + A.w * ay; ry = B.vy + B.w * bx - A.vy - A.w * ax;
+      const tx = -ny, ty = nx, at = ax * ty - ay * tx, bt = bx * ty - by * tx;
+      const jt = clamp(-(rx * tx + ry * ty) / (A.im + B.im + at * at * A.ii + bt * bt * B.ii), -grip * j, grip * j);
+      push(A, B, ax, ay, bx, by, tx * jt, ty * jt);
+    }
+  }
+  const depth = Math.max(cd[0], points > 1 ? cd[1] : 0) - 0.004, share = A.im + B.im;
+  if (depth > 0) {
+    if (share > 0) {
+      const fix = depth * 0.7 / share;
+      A.x -= nx * fix * A.im; A.y -= ny * fix * A.im; B.x += nx * fix * B.im; B.y += ny * fix * B.im;
+    }
+    for (const P of [A, B]) if (P.pinned && share === 0) { // a pivoting beam can only turn out of the way
+      const lx = cx[0] - P.x, ly = cy[0] - P.y, arm = (lx * ny - ly * nx) * (P === A ? -1 : 1);
+      if (Math.abs(arm) > 0.2) P.a += clamp(depth / arm, -0.08, 0.08);
+    }
+  }
+  return hardest;
+}
+function push(A, B, ax, ay, bx, by, jx, jy) {
+  A.vx -= jx * A.im; A.vy -= jy * A.im; A.w -= (ax * jy - ay * jx) * A.ii;
+  B.vx += jx * B.im; B.vy += jy * B.im; B.w += (bx * jy - by * jx) * B.ii;
+}
+
+let lastTick = 0;
+function clack(speed, heavy) {
+  if (speed < 1.5 || clock - lastTick < 0.045) return;
+  lastTick = clock;
+  const loud = Math.min(1, speed / 14);
+  noise(0.05 + loud * 0.05, 0.05 + loud * 0.12, heavy ? 700 : 1800);
+  sound((heavy ? 130 : 240) + fx() * 60, 0.07, 'triangle', heavy ? 70 : 150, 0.03 + loud * 0.07);
+}
+
+const holeY = () => lerp(halfH + 9, halfH - 5, smoothstep(d / TOTAL, 0.93, 1));
+
+// One fixed step of the whole world. Air and gravity thin out with height.
+function simulate(dt) {
+  const p = d / TOTAL, thin = 1 - smoothstep(p, 0.02, 0.36), gravity = 4.2 * thin, drag = Math.exp(-(0.05 + 0.8 * thin) * dt);
+  const lean = smoothstep(p, 0.86, 0.92) * 0.16, pull = smoothstep(p, 0.94, 1) * 7, hole = holeY();
+  for (let i = bodies.length - 1; i >= 0; i--) {
+    const b = bodies[i];
+    b.px = b.x; b.py = b.y; b.pa = b.a;
+    b.hit = Math.max(0, b.hit - dt * 4);
+    if (b.pinned) b.w = clamp(b.w + (b.spin - b.w) * dt * 3, -3, 3);   // a stiff hinge: it stays where it is put
+    else if (b.awake) {
+      b.vy -= gravity * dt; b.vx *= drag; b.vy *= drag; b.w *= drag;
+      b.vx -= b.x * lean * dt;
+    }
+    if (pull > 0 && !b.pinned) {
+      const dx = -b.x, dy = hole - b.y, dist = Math.hypot(dx, dy) || 1;
+      b.vx += dx / dist * pull * dt; b.vy += dy / dist * pull * dt;
+      if (dist < 1.8) { burst(b.x, b.y, 6, 4, INK.fire); drop(i); continue; }
+    }
+    const speed = Math.hypot(b.vx, b.vy);
+    if (speed > MAX_SPEED) { b.vx *= MAX_SPEED / speed; b.vy *= MAX_SPEED / speed; }
+    b.w = clamp(b.w, -12, 12);
+    b.x += b.vx * dt; b.y += (b.vy - climb) * dt; b.a += b.w * dt;
+    if (b.y < -halfH - b.r - 1 || b.y > halfH + 34 || Math.abs(b.x) > Math.max(halfW, 14) + b.r + 3) drop(i);
+  }
+  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+    const A = bodies[i], B = bodies[j];
+    if (!collide(A, B)) continue;
+    const hard = resolve(A, B, 0.35, 0.3);
+    if (hard > 0.2) A.awake = B.awake = true;
+    if (hard > 2) clack(hard * 0.6, A.r + B.r > 2.4);
+  }
+  if (state !== 'playing' || finale) return;
+  ball.vy += climb;                                        // the sphere rides along with the balloon
+  for (const b of bodies) {
+    if (!collide(ball, b)) continue;
+    const hx = cx[0], hy = cy[0], fresh = b.hit === 0, hard = resolve(ball, b, 0.25, 0.35);
+    b.awake = true; b.hit = 1; b.spin = 0;
+    if (hard > 2.5 && fresh) { burst(hx, hy, Math.min(10, 2 + hard * 0.5), 2 + hard * 0.35, INK.accent, 0.08); ball.glow = 1; }
+    if (hard > 1.5) clack(hard, b.r > 1.4);
+  }
+  ball.vy -= climb;
+}
+
+// ---- what the balloon meets ------------------------------------------------------------------------
+// Each pattern is laid out above the window and returns its height. Every one crosses the path, so the
+// player always has something to clear and always sees it coming. s flips it left to right.
+const PATTERNS = {
+  few(y, s) { add(BALL, 0.3 * s, y + 1, 0.8); add(BALL, -3.2 * s, y + 3, 0.6); add(CRATE, 0.6 * s, y + 6.5, 0.7, 0.7, { a: 0.3 }); return 7; },
+  // Off to the sides of the path: a sphere parked over the balloon misses these, the balloon doesn't.
+  twins(y, s) { add(BALL, 1.8 * s, y + 1, 1); add(BALL, -1.35 * s, y + 3.4, 0.55); add(CRATE, 1.45 * s, y + 6, 0.65, 0.65); return 6.5; },
+  row(y) { for (let i = -3; i <= 3; i++) add(CRATE, i * 1.55, y + 1, 0.7, 0.7); return 2; },
+  planks(y, s) { for (let i = 0; i < 3; i++) add(SLAB, (i % 2 ? 1.6 : -1.6) * s, y + 1 + i * 2.4, 2.6, 0.24); return 6.5; },
+  pyramid(y) { for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) add(BALL, (i - r / 2) * 1.4, y + 0.7 + r * 1.25, 0.62); return 5; },
+  gate(y, s) {
+    add(BEAM, -2.3, y + 2, 0.28, 1.9); add(BEAM, 2.3, y + 2, 0.28, 1.9); add(BEAM, 0, y + 4.3, 3, 0.3);
+    add(CRATE, -1.2 * s, y + 5.4, 0.65, 0.65); add(CRATE, 0.9 * s, y + 5.6, 0.85, 0.85); add(BALL, 0.2 * s, y + 1.4, 0.7);
+    return 6.5;
+  },
+  swing(y, s) { add(BEAM, 4.2 * s, y + 3.5, 3.9, 0.3, { pinned: true, w: 0.3 * s, a: 0.2 * s }); add(BALL, -1.4 * s, y + 6.5, 0.7); return 7; },
+  grid(y) { for (let r = 0; r < 3; r++) for (let i = -2; i <= 2; i++) add((r + i) & 1 ? CRATE : CRYSTAL, i * 1.45, y + 1 + r * 1.45, 0.6, 0.6); return 4.5; },
+  funnel(y, s) {
+    add(SLAB, -3.2, y + 2.4, 2.6, 0.24, { a: -0.7 }); add(SLAB, 3.2, y + 2.4, 2.6, 0.24, { a: 0.7 });
+    add(BALL, -0.8 * s, y + 2.8, 0.55); add(BALL, 0.7 * s, y + 3.4, 0.65); add(BALL, 0, y + 4.9, 0.8);
+    return 5.6;
+  },
+  heavy(y, s) { add(ROCK, 0.5 * s, y + 2, 1.7, 0, { density: 3 }); for (let i = 0; i < 5; i++) add(BALL, (i - 2) * 1.5, y + 5 + Math.abs(i - 2) * 0.4, 0.5); return 6; },
+  station(y, s) {
+    add(CRATE, 0, y + 2, 0.9, 0.9, { density: 2 }); add(PANEL, -2.9, y + 2, 1.75, 0.75); add(PANEL, 2.9, y + 2, 1.75, 0.75);
+    add(PANEL, 1.4 * s, y + 5, 1.5, 0.75, { a: 0.5 * s, w: 0.4 * s });
+    return 6;
+  },
+  debris(y) { for (let i = 0; i < 9; i++) add([PANEL, CRATE, BEAM][i % 3], (i % 3 - 1) * 2.7 + (random() - 0.5), y + 1 + Math.floor(i / 3) * 2.3 + random() * 0.5, i % 3 === 1 ? 0.6 : 0.95, i % 3 === 2 ? 0.25 : 0.55, { a: random() * 3, w: random() - 0.5 }); return 7; },
+  orbiters(y, s) { add(ROCK, 0, y + 3.2, 1.1, 0, { density: 3 }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(BALL, Math.cos(a) * 2.6, y + 3.2 + Math.sin(a) * 2.6, 0.5); } return 6; },
+  crossing(y, s) { for (let i = 0; i < 5; i++) { const from = i % 2 ? 1 : -1; add(ROCK, from * s * (5 + i * 0.6), y + 1 + i * 1.9, 0.65 + (i % 3) * 0.2, 0, { vx: -from * s * 1.15, w: from, density: 2 }); } return 9; },
+  belt(y) { for (let i = 0; i < 12; i++) add(ROCK, (i % 4 - 1.5) * 2.3 + (random() - 0.5) * 0.8, y + 1 + Math.floor(i / 4) * 2.4 + random() * 0.6, 0.45 + random() * 0.6, 0, { vx: (random() - 0.5) * 0.8, w: random() * 2 - 1, density: 2 }); return 7.5; },
+  crystals(y, s) { for (let i = 0; i < 7; i++) add(CRYSTAL, (i - 3) * 1.6, y + 1.2 + Math.abs(i - 3) * 0.8, 0.62, 0.62, { a: Math.PI / 4, w: 0.8 * s }); return 4.5; },
+  mills(y, s) { add(BEAM, -4.2 * s, y + 3.5, 3.9, 0.3, { pinned: true, w: 0.2 }); add(BEAM, 4.2 * s, y + 12, 3.9, 0.3, { pinned: true, w: -0.2 }); return 14; },
+};
+const MENU = [['few', 'twins', 'row', 'planks'], ['pyramid', 'planks', 'swing', 'twins'], ['gate', 'grid', 'funnel', 'swing', 'twins'], ['station', 'debris', 'pyramid', 'swing', 'twins'], ['heavy', 'orbiters', 'station', 'twins'], ['belt', 'crossing', 'heavy', 'orbiters'], ['crystals', 'mills', 'crossing', 'funnel'], ['belt', 'crystals', 'orbiters', 'mills', 'gate']];
+
+// ---- lives and checkpoints -------------------------------------------------------------------------
+// Every zone's start is a checkpoint. A pop costs a balloon and the next one sets off from the last
+// checkpoint passed, with the sky cleared; the third pop ends the round.
+function showLives() {
+  [...$('lives').children].forEach((life, i) => life.classList.toggle('gone', i >= lives));
+}
+function respawn() {
+  while (bodies.length) spare.push(bodies.pop());
+  d = prevD = checkpoint ? ZONES[checkpoint].at * TOTAL + 0.01 : 0;
+  score = d; climb = 0; clock = 0; lastTick = 0; nextAt = d + 4; zone = checkpoint; popped = false; waiting = 0; flash = 0.3;
+  announce(ZONES[zone], lives === 1 ? 'Last balloon' : `${lives} balloons left`);
+  ripple(0, BALLOON_Y, INK.red);
+}
+
+// ---- a round ---------------------------------------------------------------------------------------
+function reset() {
+  while (bodies.length) spare.push(bodies.pop());
+  for (const s of sparks) s.life = 0;
+  for (const r of rings) r.life = 0;
+  d = prevD = 0; climb = 0; clock = 0; lastTick = 0; nextAt = 5; lastPattern = -1; zone = -1; finale = 0; popped = false; flash = 0; score = 0;
+  lives = 3; peak = 0; checkpoint = 0; waiting = 0; showLives();
+  const seen = pointer.x !== 0 || pointer.y !== 0;
+  pointerX = pointer.x; pointerY = pointer.y;
+  ball.tx = ball.x = ball.px = seen ? pointer.x * halfW : 0;
+  ball.ty = ball.y = ball.py = seen ? aimY() : -1;
+  landed = false;
+  ball.vx = ball.vy = 0;
+}
+
+function moveSphere(dt) {
+  if (pointer.x !== pointerX || pointer.y !== pointerY) {
+    pointerX = pointer.x; pointerY = pointer.y;
+    ball.tx = pointer.x * halfW; ball.ty = aimY();
+  }
+  const kx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0), ky = (isHeld('up') ? 1 : 0) - (isHeld('down') ? 1 : 0);
+  if (kx || ky) { const v = 15 * dt / Math.hypot(kx, ky); ball.tx += kx * v; ball.ty += ky * v; }
+  ball.tx = clamp(ball.tx, -halfW, halfW); ball.ty = clamp(ball.ty, -halfH, halfH);
+  if (landed) {
+    landed = false;
+    ball.x = ball.tx = clamp(pointer.x * halfW, -halfW, halfW); ball.y = ball.ty = clamp(aimY(), -halfH, halfH);
+  }
+  ball.px = ball.x; ball.py = ball.y;
+  // A short ease evens out the mouse's uneven reports, so pushes are smooth too.
+  const ease = 1 - Math.exp(-60 * dt);
+  let mx = (ball.tx - ball.x) * ease, my = (ball.ty - ball.y) * ease;
+  const far = Math.hypot(mx, my), most = 80 * dt;
+  if (far > most) { mx *= most / far; my *= most / far; }
+  ball.x += mx; ball.y += my; ball.vx = mx / dt; ball.vy = my / dt;
+  const v = Math.hypot(ball.vx, ball.vy);
+  if (v > MAX_SPEED) { ball.vx *= MAX_SPEED / v; ball.vy *= MAX_SPEED / v; }
+}
+
+function touchesBalloon(b) {
+  const dx = -b.x, dy = BALLOON_Y - b.y;
+  if (b.circle) return dx * dx + dy * dy < (b.r + BALLOON_R) ** 2;
+  const c = Math.cos(b.a), s = Math.sin(b.a), lx = c * dx + s * dy, ly = -s * dx + c * dy;
+  return Math.hypot(lx - clamp(lx, -b.hw, b.hw), ly - clamp(ly, -b.hh, b.hh)) < BALLOON_R;
+}
+
+function update(dt) {
+  clock += dt;
+  prevD = d;
+  if (waiting > 0) {                                       // popped, with balloons left: a breath, then again
+    waiting -= dt;
+    climb = THREE.MathUtils.damp(climb, 0, 2.5, dt);
+    moveSphere(dt);
+    simulate(dt);
+    if (waiting <= 0) respawn();
+    return;
+  }
+  if (finale) {                                            // past the horizon nothing can go wrong any more
+    finale += dt;
+    climb = THREE.MathUtils.damp(climb, 0, 2, dt);
+    moveSphere(dt);
+    simulate(dt);
+    if (finale > 4.2) { flash = 1; chord([262, 392, 523, 784], 1.4); endRound(true, { title: 'EVENT HORIZON', detail: 'The balloon made it all the way to the black hole.' }); }
+    return;
+  }
+  const p = d / TOTAL;
+  climb = (3.1 + 2.3 * p) * Math.min(1, clock / 1.5);
+  d = Math.min(TOTAL, d + climb * dt);
+  score = d; peak = Math.max(peak, d);
+
+  const now = zoneAt(d / TOTAL);
+  if (now !== zone) {
+    zone = now;
+    const reached = zone > checkpoint;
+    if (reached) checkpoint = zone;
+    announce(ZONES[zone], reached ? `Checkpoint · ${ZONES[zone].hint}` : ZONES[zone].hint);
+  }
+  if (d >= nextAt && p < 0.975) {
+    const menu = MENU[zone];
+    let pick = Math.floor(random() * menu.length);
+    if (menu[pick] === lastPattern) pick = (pick + 1) % menu.length;
+    if (d < 6) pick = 0;
+    lastPattern = menu[pick];
+    nextAt = d + PATTERNS[lastPattern](halfH + 1.5, random() < 0.5 ? -1 : 1) + lerp(7.5, 6.5, p);
+  }
+
+  moveSphere(dt);
+  simulate(dt);
+  for (const b of bodies) if (touchesBalloon(b)) {
+    popped = true; shake = 0.35; flash = 0.35;
+    burst(0, BALLOON_Y, 46, 13, INK.red, 0.2); ripple(0, BALLOON_Y, INK.red);
+    noise(0.22, 0.45, 5000); sound(520, 0.18, 'triangle', 60, 0.25);
+    lives--; showLives();
+    if (lives > 0) { waiting = 1.3; return; }
+    score = peak;                                          // the round counts the highest point reached
+    return endRound(false, { title: 'POP!', detail: `${CALLED[b.kind][0].toUpperCase()}${CALLED[b.kind].slice(1)} got you at ${formatHeight(d)}. Highest: ${formatHeight(peak)}, ${Math.floor(peak / TOTAL * 100)}% of the way` });
+  }
+  if (d >= TOTAL) { finale = 0.001; announce(ZONES[8]); sound(80, 4, 'sine', 30, 0.3); }
+}
+
+function chord(notes, seconds) { for (const n of notes) sound(n, seconds, 'triangle', n, 0.07); }
+function announce(z, hint = z.hint) {
+  $('zone-name').textContent = z.name; $('zone-hint').textContent = hint;
+  $('zone').classList.remove('show'); void $('zone').offsetWidth; $('zone').classList.add('show');
+  if (zone > 0) { chord([330 + zone * 20, 495 + zone * 30], 0.9); ripple(0, BALLOON_Y, INK.white); }
+}
+
+// ---- every frame -----------------------------------------------------------------------------------
+const _top = new THREE.Color(), _bottom = new THREE.Color();
+let time = 0, afterlife = 0, shownState = '';
+const wrap = (v, size) => ((v % size) + size) % size;
+
+function draw(dt, alpha) {
+  if (state !== shownState) { shownState = state; shownAt = performance.now(); document.body.classList.toggle('playing', state === 'playing'); if (state !== 'playing') $('zone').classList.remove('show'); }
+  $('mute-button').classList.toggle('off', _muted);
+  const still = state === 'paused' || state === 'help';
+  if (still) dt = 0;
+  time += dt;
+  if (state === 'over') {                                  // after a pop the rest of the world drifts on
+    climb = THREE.MathUtils.damp(climb, 0, 1.5, dt);
+    afterlife += dt;
+    while (afterlife >= STEP) { simulate(STEP); afterlife -= STEP; }
+    alpha = afterlife / STEP;
+  } else afterlife = 0;
+  if (state === 'title') alpha = 1;
+
+  const at = lerp(prevD, d, alpha), p = at / TOTAL, z = zoneAt(p), f = smoothstep((p - ZONES[z].at) / (ZONES[z + 1].at - ZONES[z].at), 0.45, 1);
+  uniforms.uTop.value.copy(_top.copy(ZONES[z].top).lerp(ZONES[z + 1].top, f));
+  uniforms.uBottom.value.copy(_bottom.copy(ZONES[z].bottom).lerp(ZONES[z + 1].bottom, f));
+  uniforms.uTime.value = time;
+  count = 0;
+  put(SKY, 0, 0, halfW + 1, halfH + 1, 0, 0, INK.white);
+
+  const night = smoothstep(p, 0.12, 0.38), tall = halfH * 2 + 1;
+  for (const s of stars) put(SLAB, s.x * halfW, wrap(s.y * tall - at * s.z, tall) - halfH - 0.5, s.r, s.r, s.r, 0, INK.star, night * (0.55 + 0.3 * Math.sin(time * 1.3 + s.t)));
+  for (const l of LANDMARKS) {
+    const y = halfH + l.r - (at - l.from * TOTAL) * 0.13;
+    if (y > halfH + l.r || y < -halfH - l.r) continue;
+    const x = Math.sign(l.x) * Math.min(Math.abs(l.x), halfW * 0.85);
+    put(l.kind, x, y, l.r, l.r, l.r, 0.3, INK[l.ink], l.alpha);
+    if (l.ring) put(SLAB, x, y, l.r * 1.8, 0.09, 0.09, 0.3, INK.moon, l.alpha);
+  }
+  if (p > 0.92) put(HOLE, 0, holeY(), 14, 14, 0, 0, INK.fire, 1);
+  const misty = 0.18 + 0.5 * smoothstep(p, 0.05, 0.13) * (1 - smoothstep(p, 0.2, 0.3)) - 0.18 * smoothstep(p, 0.2, 0.3), high = tall + 10;
+  if (misty > 0.01) for (const c of clouds) {
+    const y = wrap(c.y * high - at * c.z, high) - halfH - 5, x = c.x * halfW + Math.sin(time * 0.1 + c.r * 9) * 0.6;
+    put(SOFT, x, y, c.r * 2.6, c.r, 0, 0, INK.cloud, misty); put(SOFT, x - c.r, y + c.r * 0.35, c.r * 1.5, c.r * 1.1, 0, 0, INK.cloud, misty); put(SOFT, x + c.r * 0.7, y + c.r * 0.5, c.r * 1.7, c.r * 1.3, 0, 0, INK.cloud, misty);
+  }
+  if (at < 16) {                                           // the field it leaves behind
+    const g = BALLOON_Y - 2.6 - at;
+    put(SLAB, -halfW * 0.5, g - 14, halfW * 0.9, 14.8, 6, 0, INK.land); put(SLAB, halfW * 0.6, g - 14, halfW * 0.7, 15.6, 6, 0, INK.land);
+    for (let i = -4; i <= 4; i++) if (i) { const x = i * halfW * 0.21, h = 0.8 + (i * i % 3) * 0.35; put(SLAB, x, g + 0.5, 0.1, 0.9, 0.05, 0, INK.land); put(SLAB, x, g + 0.9 + h, h, h, h, 0, INK.green); }
+    put(SLAB, 0, g - 14, halfW + 2, 14, 0, 0, INK.green);
+  }
+  // The straight path ahead, as faint dashes the balloon climbs along.
+  for (let y = wrap(-at, 1.6) - halfH; y < halfH; y += 1.6) if (y > BALLOON_Y + 1.6) put(SLAB, 0, y, 0.035, 0.28, 0.035, 0, INK.white, 0.22);
+
+  const swallowed = finale ? smoothstep(finale + alpha * STEP, 0.4, 4) : 0, bx = Math.sin(time * 1.1) * 0.05 + Math.sin(swallowed * 9) * swallowed * (1 - swallowed) * 5;
+  const by = lerp(BALLOON_Y + Math.sin(time * 1.7) * 0.05, holeY(), swallowed * swallowed), size = 1 - swallowed * 0.97, thin = 1 - 0.5 * swallowed;
+  if (!popped && state !== 'won') {
+    let lx = bx, ly = by - 1.4 * size;
+    for (let i = 1; i <= 9; i++) {
+      const nxs = bx + Math.sin(time * 2.2 - i * 0.7) * 0.02 * i * size, nys = by - (1.4 + i * 0.17) * size, dx = nxs - lx, dy = nys - ly;
+      put(SLAB, (lx + nxs) / 2, (ly + nys) / 2, Math.hypot(dx, dy) / 2 + 0.02, 0.025, 0.02, Math.atan2(dy, dx), INK.string, 0.8);
+      lx = nxs; ly = nys;
+    }
+  }
+  for (const b of bodies) {
+    const x = lerp(b.px, b.x, alpha), y = lerp(b.py, b.y, alpha), a = lerp(b.pa, b.a, alpha);
+    put(b.kind, x, y, b.hw, b.hh, b.circle ? b.hw : Math.min(0.12, b.hh), a, b.color);
+    if (b.pinned) put(SLAB, x, y, 0.2, 0.2, 0.2, 0, INK.white);
+  }
+  if (!popped && state !== 'won') put(BALLOON, bx, by, 1.02 * size * thin, 1.2 * size / thin, 0, Math.sin(time * 1.1 + 1) * 0.04, INK.red, 1, 0.7 * size);
+
+  if (state === 'playing' || state === 'paused') {
+    ball.glow = Math.max(0, ball.glow - dt * 4);
+    put(SPHERE, lerp(ball.px, ball.x, alpha), lerp(ball.py, ball.y, alpha), SPHERE_R, SPHERE_R, 0, 0, INK.accent, 1 - swallowed, 0.7 + ball.glow * 0.5);
+  }
+  const fall = state === 'playing' || state === 'over' ? climb : 0;
+  for (const s of sparks) if (s.life > 0) {
+    s.life -= dt; s.x += s.vx * dt; s.y += (s.vy - fall) * dt; s.vx *= 1 - 2 * dt; s.vy *= 1 - 2 * dt;
+    const k = Math.max(0, s.life / s.max);
+    put(SLAB, s.x, s.y, s.r * k, s.r * k, s.r * k, 0, s.color, k);
+  }
+  for (const r of rings) if (r.life > 0) {
+    r.life -= dt * 1.6;
+    const k = Math.max(0, r.life);
+    put(RING, r.x, r.y, 1 + (1 - k * k) * 5, 1 + (1 - k * k) * 5, 0.05, 0, r.color, k * 0.6);
+  }
+  if (flash > 0) { flash = Math.max(0, flash - dt * 1.6); put(SLAB, 0, 0, halfW + 1, halfH + 1, 0, 0, INK.white, flash * 0.6); }
+
+  instances.geometry.instanceCount = count;
+  for (const name of ['aT', 'aS', 'aC']) instances.geometry.attributes[name].needsUpdate = true;
+  $('rail-fill').style.transform = `scaleY(${p})`;
+  $('rail-best').style.bottom = `${clamp((best ?? 0) / TOTAL, 0, 1) * 100}%`;
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(key => screenInput(key));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
